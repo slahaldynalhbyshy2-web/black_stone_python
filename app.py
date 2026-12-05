@@ -90,6 +90,7 @@ def home():
 
 
 @app.post("/api/admin/login")
+@app.post("/api/login")
 def admin_login():
     body = request.get_json(silent=True) or {}
     password = str(body.get("password", ""))
@@ -108,9 +109,8 @@ def admin_logout():
 
 
 @app.get("/api/requests")
+@admin_required
 def list_requests():
-    if not session.get("admin_authenticated"):
-        return jsonify({"error": "يلزم تسجيل دخول المسؤول"}), 401
     rows = RequestRecord.query.order_by(RequestRecord.created_at.desc()).all()
     return jsonify([request_json(row) for row in rows])
 
@@ -131,10 +131,13 @@ def create_request():
     reserved = {"id", "passportNumber", "pilgrimName", "pilgrimPhone", "hostIqama", "stage"}
     payload = {k: v for k, v in body.items() if k not in reserved}
     row = RequestRecord(
-        id=rec_id, passport_number=passport, pilgrim_name=name,
+        id=rec_id,
+        passport_number=passport,
+        pilgrim_name=name,
         pilgrim_phone=str(body.get("pilgrimPhone", "")),
         host_iqama=str(body.get("hostIqama", "")),
-        stage="uploaded", payload=payload,
+        stage="uploaded",
+        payload=payload,
     )
     db.session.add(row)
     db.session.commit()
@@ -230,8 +233,10 @@ def upload_embassy_visas():
             row.uploaded_at = datetime.now(timezone.utc)
         else:
             db.session.add(EmbassyVisa(
-                passport_number=passport, visa_type=visa_type,
-                original_filename=original, stored_filename=stored,
+                passport_number=passport,
+                visa_type=visa_type,
+                original_filename=original,
+                stored_filename=stored,
             ))
         saved.append(passport)
     db.session.commit()
@@ -247,9 +252,13 @@ def download_embassy_visa(passport_number):
     row = db.session.get(EmbassyVisa, passport)
     if not row:
         abort(404)
-    return send_from_directory(UPLOAD_DIR, row.stored_filename,
-                               as_attachment=False, download_name=row.original_filename,
-                               mimetype="application/pdf")
+    return send_from_directory(
+        UPLOAD_DIR,
+        row.stored_filename,
+        as_attachment=False,
+        download_name=row.original_filename,
+        mimetype="application/pdf",
+    )
 
 
 @app.get("/api/admin/embassy-visas")
@@ -257,7 +266,8 @@ def download_embassy_visa(passport_number):
 def admin_list_visas():
     rows = EmbassyVisa.query.order_by(EmbassyVisa.uploaded_at.desc()).all()
     return jsonify([{
-        "passportNumber": r.passport_number, "visaType": r.visa_type,
+        "passportNumber": r.passport_number,
+        "visaType": r.visa_type,
         "fileName": r.original_filename,
         "uploadedAt": r.uploaded_at.isoformat() if r.uploaded_at else None,
     } for r in rows])
